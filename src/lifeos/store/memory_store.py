@@ -96,6 +96,8 @@ class InMemoryStore:
         self.memories: list[MemoryRecord] = []
         # Key = (tenant_id, life_id, subject_id)
         self._relationships: dict[tuple[str, str, str], RelationshipState] = {}
+        # Key = (tenant_id, device_id) -> DeviceBinding (seam T-104)
+        self._device_bindings: dict[tuple[str, str], Any] = {}
         self.intents: list[BehaviorIntent] = []
         self.decisions: list[PolicyDecision] = []
         self.outbox: list[EmbeddingOutbox] = []
@@ -141,6 +143,20 @@ class InMemoryStore:
             raise IsolationError(
                 f"unknown life_id: {life_id!r} in tenant {tenant_id!r}"
             )
+
+    # ------------------------------------------------------------------ #
+    # device -> instance bindings (seam T-104; authoritative, TL-2/SE-2)
+    # ------------------------------------------------------------------ #
+
+    def put_device_binding(self, binding: Any) -> None:
+        """Store one device binding. Authoritative; key = (tenant, device_id)."""
+        self._device_bindings[(binding.tenant_id, binding.device_id)] = binding
+
+    def get_device_binding(
+        self, *, tenant_id: str, device_id: str
+    ) -> Any | None:
+        """Tenant-scoped binding read; None when the device is unbound."""
+        return self._device_bindings.get((tenant_id, device_id))
 
     # ------------------------------------------------------------------ #
     # event tables (append-only: insert methods only, no update/delete API)
